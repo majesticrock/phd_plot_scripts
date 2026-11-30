@@ -11,7 +11,7 @@ from mrock_centralized_scripts.legend import *
 
 import current_density_fourier as cdf
 
-MAX_FREQ = 14
+MAX_FREQ = 16
 DIR = "cascade2"
 MODEL = "PiFlux"
 v_F = 2.5e6
@@ -23,7 +23,7 @@ TAU_DIAG = 5
 T_AVE = 40
 HBAR = 0.6582119569509065
 
-FFT_TMIN = 2 * np.pi * 2.0
+FFT_TMIN = 2 * np.pi * 3.0
 FFT_TMAX = 2 * np.pi * 8.0
 
 params = hhg_params(T=T, E_F=E_F, v_F=v_F, band_width=W,
