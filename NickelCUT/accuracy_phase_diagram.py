@@ -178,70 +178,71 @@ def _channel_values_at_threshold(system_size, temperature, filling):
         )
     return values
 
-points_by_size = _available_points()
-if not points_by_size:
-    raise RuntimeError(
-        "No flow data found for the configured parameters and system sizes."
-    )
-
-points = []
-for (temperature, filling), available_sizes in sorted(points_by_size.items()):
-    values_by_size = [
-        _channel_values_at_threshold(size, temperature, filling)
-        for size in SYSTEM_SIZES
-        if size in available_sizes
-    ]
-    values_by_size = np.asarray(values_by_size)
-    means = np.mean(values_by_size, axis=0)
-    if len(values_by_size) > 1:
-        stds = np.std(values_by_size, axis=0, ddof=1)
-    else:
-        stds = np.full(len(CHANNELS), np.nan)
-        print(
-            f"Only one system size has data at T={temperature:g}, "
-            f"filling={filling:g}; showing full-opacity markers."
+if __name__ == '__main__':
+    points_by_size = _available_points()
+    if not points_by_size:
+        raise RuntimeError(
+            "No flow data found for the configured parameters and system sizes."
         )
-    points.append((temperature, filling, means, stds))
-
-fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
-channel_handles = []
-base_colors = [to_rgba(col) for _, _, col in CHANNELS]
-
-for channel_index, (_, label, color) in enumerate(CHANNELS):
-    pie_max_radius = 0.005
-
-    for temperature, filling, means, stds in points:
-        x_center = 1.0 - filling
-        y_center = temperature
-
-        _draw_pie_with_boundary(ax,
-                            x_center, y_center,
-                            means, stds,
-                            base_colors,
-                            max_radius=pie_max_radius,
-                            boundary_width=0.6)
     
-    channel_handles.append(
-            Line2D(
-                [0],
-                [0],
-                marker="s",
-                linestyle="",
-                color=color,
-                label=label,
+    points = []
+    for (temperature, filling), available_sizes in sorted(points_by_size.items()):
+        values_by_size = [
+            _channel_values_at_threshold(size, temperature, filling)
+            for size in SYSTEM_SIZES
+            if size in available_sizes
+        ]
+        values_by_size = np.asarray(values_by_size)
+        means = np.mean(values_by_size, axis=0)
+        if len(values_by_size) > 1:
+            stds = np.std(values_by_size, axis=0, ddof=1)
+        else:
+            stds = np.full(len(CHANNELS), np.nan)
+            print(
+                f"Only one system size has data at T={temperature:g}, "
+                f"filling={filling:g}; showing full-opacity markers."
             )
-        )
-
-
-ax.plot(1-METZNER_TC[1], METZNER_TC[2], color="k")
-ax.plot(1-METZNER_DWAVE[1], METZNER_DWAVE[2], color="k", linestyle=":")
-ax.set_xlabel(r"$\delta = 1 - n$")
-ax.set_ylabel(r"$T / t$")
-ax.set_ylim(0, None)
-ax.grid(True, alpha=0.3)
-ax.legend(
-    handles=channel_handles
-)
-ax.set_aspect('equal', adjustable='box')
-
-plt.show()
+        points.append((temperature, filling, means, stds))
+    
+    fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+    channel_handles = []
+    base_colors = [to_rgba(col) for _, _, col in CHANNELS]
+    
+    for channel_index, (_, label, color) in enumerate(CHANNELS):
+        pie_max_radius = 0.005
+    
+        for temperature, filling, means, stds in points:
+            x_center = 1.0 - filling
+            y_center = temperature
+    
+            _draw_pie_with_boundary(ax,
+                                x_center, y_center,
+                                means, stds,
+                                base_colors,
+                                max_radius=pie_max_radius,
+                                boundary_width=0.6)
+        
+        channel_handles.append(
+                Line2D(
+                    [0],
+                    [0],
+                    marker="s",
+                    linestyle="",
+                    color=color,
+                    label=label,
+                )
+            )
+    
+    
+    ax.plot(1-METZNER_TC[1], METZNER_TC[2], color="k")
+    ax.plot(1-METZNER_DWAVE[1], METZNER_DWAVE[2], color="k", linestyle=":")
+    ax.set_xlabel(r"$\delta = 1 - n$")
+    ax.set_ylabel(r"$T / t$")
+    ax.set_ylim(0, None)
+    ax.grid(True, alpha=0.3)
+    ax.legend(
+        handles=channel_handles
+    )
+    ax.set_aspect('equal', adjustable='box')
+    
+    plt.show()

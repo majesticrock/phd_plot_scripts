@@ -120,7 +120,6 @@ class HeatmapPlotter:
             peak_pos_range        = self.y[20] - self.y[0],
             improve_peak_position = False
         )
-
         current_range = RANGE
         current_offset = BEGIN_OFFSET
 
@@ -234,7 +233,7 @@ class HeatmapPlotter:
             if self.uses_coulomb(i):
                 continue
 
-            if self.max_gaps[i] < RANGE + BEGIN_OFFSET:
+            if self.max_gaps[i] < 10 * MEV * (SECOND_RANGE + SECOND_BEGIN):
                 continue
 
             # Remove possible duplicate numerical phase peak at omega = 0
@@ -418,14 +417,14 @@ def create_plot(tasks, xscale="linear", scale_energy_by_gaps=False, cmap='infern
                     ax.annotate(
                         f"({string.ascii_lowercase[i + 2 * (j // 2)]}.{(j % 2) + 1})",
                         xy=(0, 1), xycoords='axes fraction', xytext=(+0.5, -0.5), textcoords='offset fontsize', 
-                        verticalalignment='top', fontfamily='serif', color="white")
+                        verticalalignment='top', color="white")
         else:
             for i, axs in enumerate(axes):
                 for j, ax in enumerate(axs):
                     ax.annotate(
                         f"({string.ascii_lowercase[i]}.{j+1})",
                         xy=(0, 1), xycoords='axes fraction', xytext=(+0.5, -0.5), textcoords='offset fontsize', 
-                        verticalalignment='top', fontfamily='serif', color="white")
+                        verticalalignment='top', color="white")
 
         for i, (data_query, x_column, xlabel) in enumerate(tasks):
             plotters.append(HeatmapPlotter(data_query, x_column, xlabel=xlabel, xscale=xscale, 
@@ -436,7 +435,7 @@ def create_plot(tasks, xscale="linear", scale_energy_by_gaps=False, cmap='infern
             ax.annotate(
                 f"({string.ascii_lowercase[i]})",
                 xy=(0, 1), xycoords='axes fraction', xytext=(+0.5, -0.5), textcoords='offset fontsize', 
-                verticalalignment='top', fontfamily='serif', color="white")
+                verticalalignment='top', color="white")
         
         for i, (data_query, x_column, xlabel) in enumerate(tasks):
             plotters.append(HeatmapPlotter(data_query, x_column, xlabel=xlabel, xscale=xscale, 

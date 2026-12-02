@@ -4,7 +4,7 @@ from mrock_centralized_scripts.create_zoom import *
 from mrock.get_data import *
 data_loader = DataLoader()
 pd_data = data_loader.load_panda("continuum", "offset_10", "resolvents.json.gz",
-                    **continuum_params(N_k=20000, T=0, coulomb_scaling=0, screening=1e-4, k_F=4.25, g=0.3, omega_D=10))
+                    **continuum_params(N_k=20000, T=0, coulomb_scaling=0, screening=1e-4, k_F=4.25, g=0.6, omega_D=10))
 
 import mrock.continued_fraction as cf
 
