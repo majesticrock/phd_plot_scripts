@@ -40,9 +40,20 @@ sm.set_array([])
 
 # ------------------------------------------------------------
 
+susceptibility_channels = [
+    ("sc", "SC", r"$\chi_s(q)$", r"$\chi_d(q)$"),
+    ("charge", "Charge", r"$\chi_s(q)$", r"$\chi_d(q)$"),
+    ("spin", "Spin", r"$\chi_s(q)$", r"$\chi_d(q)$"),
+]
+if "triplet_susceptibilities" in data:
+    susceptibility_channels.insert(
+        1,
+        ("triplet", "Triplet Pairing", r"$\chi_{p_x}(q)$", r"$\chi_{p_y}(q)$"),
+    )
+
 fig, axes = plt.subplots(
-    nrows=2, ncols=3,
-    figsize=(14, 7.5),
+    nrows=2, ncols=len(susceptibility_channels),
+    figsize=(4.7 * len(susceptibility_channels), 7.5),
     constrained_layout=True,
     sharey=True, sharex=True
 )
@@ -59,21 +70,20 @@ for ax in axes[1]:
     ax.set_xticks([0, n, 2 * n, 3 * n])
     ax.set_xticklabels([r"$\Gamma$", "X", "M", r"$\Gamma$"])
 
-axes[0,0].set_title("SC")
-axes[0,1].set_title("Charge")
-axes[0,2].set_title("Spin")
-axes[0,0].set_ylabel(r"$\chi_s (q)$")
-axes[1,0].set_ylabel(r"$\chi_d (q)$")
+for column, (key, title, first_state, second_state) in enumerate(susceptibility_channels):
+    axes[0, column].set_title(title)
+    axes[0, column].set_ylabel(first_state)
+    axes[1, column].set_ylabel(second_state)
 
-ax.set_ylim(0, 2.5)
+axes[0, 0].set_ylim(0, 2.5)
 
 for i in range(0, end_index):
     color = cmap(norm(l_times[i]))
 
-    for j, label in enumerate(["sc", "charge", "spin"]):
-        chi_s_values, chi_d_values = data[f"{label}_susceptibilities"][i].T
-        axes[0, j].plot(np.arange(len(path)), chi_s_values, c=color)
-        axes[1, j].plot(np.arange(len(path)), chi_d_values, c=color)
+    for j, (key, _, _, _) in enumerate(susceptibility_channels):
+        first_values, second_values = np.asarray(data[f"{key}_susceptibilities"][i]).T
+        axes[0, j].plot(np.arange(len(path)), first_values, c=color)
+        axes[1, j].plot(np.arange(len(path)), second_values, c=color)
 
 fig.colorbar(
     sm,
@@ -83,16 +93,18 @@ fig.colorbar(
 
 fig_ev, (ax_ev, ax_deriv, ax_rod) = plt.subplots(ncols=3, figsize=(15, 5), layout="constrained", sharex=True)
 
-evs = np.array([
-    data["extremal_sc_eigenvalues"],
-    data["extremal_charge_eigenvalues"],
-    data["extremal_spin_eigenvalues"]
-])
+eigenvalue_channels = [
+    ("extremal_sc_eigenvalues", "SC", "-"),
+    ("extremal_charge_eigenvalues", "Charge", "--"),
+    ("extremal_spin_eigenvalues", "Spin", "-."),
+]
+if "extremal_triplet_eigenvalues" in data:
+    eigenvalue_channels.insert(1, ("extremal_triplet_eigenvalues", "Triplet Pairing", ":"))
 
-ax_ev.plot(l_times, evs[0], ls="-",  marker="o", label="SC")
-ax_ev.plot(l_times, evs[1], ls="--", marker="o", label="Charge")
-ax_ev.plot(l_times, evs[2], ls="-.", marker="o", label="Spin")
-ax_ev.plot(l_times, np.sqrt(evs[0]**2 + evs[1]**2 + evs[2]**2), ls=":", marker="o", c="k", label="Total")
+evs = np.asarray([data[key] for key, _, _ in eigenvalue_channels])
+for i, (_, label, linestyle) in enumerate(eigenvalue_channels):
+    ax_ev.plot(l_times, evs[i], ls=linestyle, marker="o", label=label)
+#ax_ev.plot(l_times, np.linalg.norm(evs, axis=0), ls=":", marker="o", c="k", label="Total")
 
 ax_ev.set_xlabel(r"$\ell \cdot t$")
 ax_ev.set_ylabel(r"$\lambda_\mathrm{ex}$")
@@ -105,13 +117,12 @@ ax_ev.axvline(
 ax_ev.legend()
 
 gradients = np.abs(np.array([np.gradient(channel_evs, l_times) for channel_evs in evs]))
-ex_gradient = np.sqrt(gradients[0]**2 + gradients[1]**2 + gradients[2]**2)
-
-ax_deriv.plot(l_times, gradients[0] / ex_gradient[0], ls="-",  marker="o", label="SC")
-ax_deriv.plot(l_times, gradients[1] / ex_gradient[0], ls="--", marker="o", label="Charge")
-ax_deriv.plot(l_times, gradients[2] / ex_gradient[0], ls="-.", marker="o", label="Spin")
+ex_gradient = np.linalg.norm(gradients, axis=0)
+for i, (_, label, linestyle) in enumerate(eigenvalue_channels):
+    ax_deriv.plot(l_times, gradients[i] / ex_gradient[0], ls=linestyle, marker="o", label=label)
 
 ax_deriv.plot(l_times, ex_gradient / ex_gradient[0], ls=":", c="k", marker="o", label="Total")
+ax_deriv.legend()
 
 ax_deriv.set_xlabel(r"$\ell \cdot t$")
 ax_deriv.set_ylabel(r"$|\frac{\partial}{\partial \ell} \lambda_\mathrm{ex}| / |\frac{\partial}{\partial \ell} \lambda_\mathrm{ex}(0)|$")

@@ -24,7 +24,21 @@ data = load_flow_file(
 )
 L = data["L"]
 ELL_IDX = -1
-fig, axes = plt.subplots(figsize=(12, 5), ncols=3, layout="constrained", sharex=True, sharey=True)
+channels = [
+    ("sc", "SC"),
+    ("charge", "Charge"),
+    ("spin", "Spin"),
+]
+if "extremal_triplet_momenta" in data:
+    channels.insert(1, ("triplet", "Triplet Pairing"))
+
+fig, axes = plt.subplots(
+    figsize=(4 * len(channels), 5),
+    ncols=len(channels),
+    layout="constrained",
+    sharex=True,
+    sharey=True,
+)
 
 ticks, labels = create_momentum_labels(L)
 for ax in axes:
@@ -32,12 +46,12 @@ for ax in axes:
 axes[0].set_yticks(ticks, labels)
 
 color_norm = Normalize(vmin=-1.0, vmax=1.0)
-for ax, what in zip(axes, ["sc", "charge", "spin"]):
+for ax, (what, label) in zip(axes, channels):
     transfer_momentum = Momentum(L, data[f'extremal_{what}_momenta'][ELL_IDX][0], data[f'extremal_{what}_momenta'][ELL_IDX][1])
     eigenvalue = data[f"extremal_{what}_eigenvalues"][ELL_IDX]
     eigenvector = data[f"extremal_{what}_eigenvectors"][ELL_IDX].reshape(L, L)
     eigenvector = _normalize_eigenvector(eigenvector)
-    ax.set_title(f"{what}\n$q={transfer_momentum.to_string()}$ - $\\lambda={eigenvalue:.4f}$")
+    ax.set_title(f"{label}\n$q={transfer_momentum.to_string()}$ - $\\lambda={eigenvalue:.4f}$")
     
     im = ax.imshow(eigenvector, aspect="equal", cmap="seismic", norm=color_norm, origin="lower")
 
