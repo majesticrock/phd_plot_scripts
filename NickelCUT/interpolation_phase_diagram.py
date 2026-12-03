@@ -1,41 +1,19 @@
 import re
 
 import matplotlib.pyplot as plt
-from matplotlib.colors import to_rgba
-from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 
-from accuracy_phase_diagram import _available_points, _channel_values_at_threshold
+from accuracy_phase_diagram import _available_points, _channel_values_at_threshold, METZNER_DWAVE, METZNER_TC
 
 
-SYSTEM_SIZES = ( 12, 14, 16, 18, 20)
+SYSTEM_SIZES = ( 10, 12, 14, 16, 18, 20 )
 FLOW_FILE_RE = re.compile(r"^flow\.json\.gz$")
 CHANNELS = (
     ("extremal_sc_eigenvalues", "SC", "tab:red"),
     ("extremal_charge_eigenvalues", "Charge", "tab:blue"),
     ("extremal_spin_eigenvalues", "Spin", "tab:green"),
 )
-METZNER_TC = np.array([
-    [-0.7450836820083683, 0.968416, 0.1517948717948718],
-    [-0.7989539748953975, 0.946608, 0.14991452991452991],
-    [-0.8308577405857741, 0.933240, 0.14991452991452991],
-    [-0.8998953974895398, 0.902971, 0.11504273504273504],
-    [-0.9506276150627615, 0.879326, 0.11452991452991454],
-    [-1.0003138075313807, 0.854784, 0.10974358974358975],
-    [-1.1498953974895398, 0.767673, 0.06444444444444444],
-    [-1.2006276150627615, 0.725472, 0.039487179487179475],
-    [-1.2524058577405857, 0.682998, 0.024444444444444435],
-    [-1.297907949790795, 0.652862, 0.014871794871794852],
-    [-1.349163179916318, 0.621974, 0.010256410256410248],
-]).T
-METZNER_DWAVE = np.array([
-    [-1.121018062397373, 0.786820, 0.07020134228187919],
-    [-1.0996715927750411, 0.800015, 0.07221476510067114],
-    [-1.05, 0.828544, 0.04751677852348993],
-    [-1.000328407224959, 0.854771, 0.04228187919463086],
-    [-0.9506568144499179, 0.879313, 0.0006711409395973034],
-]).T
 
 def interpolate_zero(row1, row2, channel_idx):
     y1, y2 = row1['temperature'], row2['temperature']
@@ -137,6 +115,7 @@ ax.plot(1-METZNER_DWAVE[1], METZNER_DWAVE[2], color="k", linestyle=":", label="M
 ax.set_xlabel(r"$\delta = 1 - n$")
 ax.set_ylabel(r"$T / t$")
 ax.set_ylim(0, None)
+ax.set_xlim(1-unique_fillings.max(), 1-unique_fillings.min())
 ax.grid(True, alpha=0.3)
 ax.legend()
 

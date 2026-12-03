@@ -39,7 +39,7 @@ for ax, what in zip(axes, ["sc", "charge", "spin"]):
     eigenvector = _normalize_eigenvector(eigenvector)
     ax.set_title(f"{what}\n$q={transfer_momentum.to_string()}$ - $\\lambda={eigenvalue:.4f}$")
     
-    im = ax.imshow(eigenvector, aspect="equal", cmap="viridis", norm=color_norm, origin="lower")
+    im = ax.imshow(eigenvector, aspect="equal", cmap="seismic", norm=color_norm, origin="lower")
 
 cbar = fig.colorbar(im, ax=axes)
 

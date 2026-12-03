@@ -14,7 +14,7 @@ from mrock.get_data import DataLoader
 from nickel_cut_parameters import FLOW_PARAMETERS
 
 
-SYSTEM_SIZES = ( 10, 12, 14, 16, 18)
+SYSTEM_SIZES = ( 10, 12, 14, 16, 18, 20)
 FLOW_FILE_RE = re.compile(r"^flow\.json\.gz$")
 CHANNELS = (
     ("extremal_sc_eigenvalues", "SC", "tab:red"),
