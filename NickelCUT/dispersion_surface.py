@@ -30,14 +30,9 @@ else:
     plotted_dispersion = flow_point["dispersion"]
 
 Z = convert_1d_to_2d(plotted_dispersion)
-norm = plt.Normalize(Z.min(), Z.max())
-colors = cm.inferno(norm(Z))
-
 fig, ax = plt.subplots(subplot_kw={"projection": "3d"})
 
-#ax.plot_surface(X, Y, dispersion, cmap="inferno")
-surf = ax.plot_surface(X, Y, Z, facecolors=colors, shade=False, linewidth=4)
-surf.set_facecolor((0,0,0,0))
+surf = ax.plot_surface(X, Y, Z, cmap="inferno")
 
 # Set custom tick labels for momentum space
 ticks, labels = create_momentum_labels(L)

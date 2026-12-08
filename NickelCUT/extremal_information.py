@@ -23,7 +23,7 @@ data = load_flow_file(
     dense=False,
 )
 L = data["L"]
-ELL_IDX = -1
+ELL_IDX = -5
 channels = [
     ("sc", "SC"),
     ("charge", "Charge"),

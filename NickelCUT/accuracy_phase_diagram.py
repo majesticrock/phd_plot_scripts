@@ -4,11 +4,13 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 from matplotlib.patches import Wedge, Circle
-from matplotlib.colors import to_rgba
+import matplotlib.colors as colors
+from matplotlib.colors import Normalize, to_rgba
 from matplotlib.lines import Line2D
 import numpy as np
 
 from finite_size_energy_gap import energy_gap_for_parameters
+from flow_reliability import CONFIDENCE_THRESHOLD, flow_variance
 from load_flow_files import load_flow_file
 from mrock.get_data import DataLoader
 from nickel_cut_parameters import FLOW_PARAMETERS
@@ -17,9 +19,10 @@ from nickel_cut_parameters import FLOW_PARAMETERS
 SYSTEM_SIZES = ( 10, 12, 14, 16, 18, 20)
 FLOW_FILE_RE = re.compile(r"^flow\.json\.gz$")
 CHANNELS = (
-    ("extremal_sc_eigenvalues", "SC", "tab:red"),
-    ("extremal_charge_eigenvalues", "Charge", "tab:blue"),
-    ("extremal_spin_eigenvalues", "Spin", "tab:green"),
+    ("extremal_sc_eigenvalues",      "SC",      "tab:red"   ),
+    ("extremal_charge_eigenvalues",  "Charge",  "tab:blue"  ),
+    ("extremal_spin_eigenvalues",    "Spin",    "tab:green" ),
+    ("extremal_triplet_eigenvalues", "Triplet", "tab:purple"),
 )
 METZNER_TC = np.array([
     [-0.7450836820083683, 0.968416, 0.1517948717948718],
@@ -61,9 +64,10 @@ def _draw_pie_with_boundary(ax,
     clipped_means = np.clip(means, -1.0, 1.0)
     radii = max_radius * (1.0 - clipped_means)
 
+    sector_angle = 360.0 / len(means)
     for i, (radius, std, col) in enumerate(zip(radii, stds, colors)):
-        theta1 = i * 120.0
-        theta2 = (i + 1) * 120.0
+        theta1 = i * sector_angle
+        theta2 = (i + 1) * sector_angle
 
         if radius > 0.0:
             mean_wedge = Wedge((x, y), radius, theta1, theta2,
@@ -138,8 +142,25 @@ def _available_points():
 
     return points_by_size
 
+def _report_missing_system_sizes(points_by_size):
+    found_missing_sizes = False
 
-def _channel_values_at_threshold(system_size, temperature, filling):
+    for (temperature, filling), available_sizes in sorted(points_by_size.items()):
+        missing_sizes = [
+            size for size in SYSTEM_SIZES if size not in available_sizes
+        ]
+        if missing_sizes:
+            found_missing_sizes = True
+            sizes = ", ".join(f"L={size}" for size in missing_sizes)
+            print(
+                f"Warning: Missing system sizes at T={temperature:g}, "
+                f"filling={filling:g}: {sizes}."
+            )
+
+    if not found_missing_sizes:
+        print("Everything exists: all configured system sizes are present.")
+
+def _channel_values_and_variance_at_threshold(system_size, temperature, filling):
     parameters = {
         **FLOW_PARAMETERS,
         "L": system_size,
@@ -176,22 +197,42 @@ def _channel_values_at_threshold(system_size, temperature, filling):
             f"Non-finite channel eigenvalue in L={system_size}, "
             f"T={temperature:g}, filling={filling:g}."
         )
-    return values
-
-if __name__ == '__main__':
-    points_by_size = _available_points()
-    if not points_by_size:
-        raise RuntimeError(
-            "No flow data found for the configured parameters and system sizes."
+    variance = flow_variance(data)
+    if not np.isfinite(variance):
+        raise ValueError(
+            f"Non-finite flow variance in L={system_size}, "
+            f"T={temperature:g}, filling={filling:g}."
         )
-    
+    return values, variance
+
+def _phase_diagram_points(points_by_size):
     points = []
+    variance_points = []
+
     for (temperature, filling), available_sizes in sorted(points_by_size.items()):
-        values_by_size = [
-            _channel_values_at_threshold(size, temperature, filling)
-            for size in SYSTEM_SIZES
-            if size in available_sizes
+        available_system_sizes = [
+            size for size in SYSTEM_SIZES if size in available_sizes
         ]
+        if not available_system_sizes:
+            continue
+
+        largest_system_size = max(available_system_sizes)
+        values_by_size = []
+        variance_of_largest_system = None
+        for system_size in available_system_sizes:
+            values, variance = _channel_values_and_variance_at_threshold(
+                system_size, temperature, filling
+            )
+            values_by_size.append(values)
+            if system_size == largest_system_size:
+                variance_of_largest_system = variance
+
+        if variance_of_largest_system is None:
+            raise RuntimeError("The largest available system size was not processed.")
+        variance_points.append((temperature, filling, variance_of_largest_system))
+        #if variance_of_largest_system > CONFIDENCE_THRESHOLD:
+        #    continue
+
         values_by_size = np.asarray(values_by_size)
         means = np.mean(values_by_size, axis=0)
         if len(values_by_size) > 1:
@@ -203,26 +244,86 @@ if __name__ == '__main__':
                 f"filling={filling:g}; showing full-opacity markers."
             )
         points.append((temperature, filling, means, stds))
+
+    return points, variance_points
+
+def _shade_confidence_regions(ax, variance_points, extend_to_zero=False):
+    if not variance_points:
+        return
+
+    if extend_to_zero:
+        lowest_by_filling = {}
+        for temperature, filling, variance in variance_points:
+            if (
+                filling not in lowest_by_filling
+                or temperature < lowest_by_filling[filling][0]
+            ):
+                lowest_by_filling[filling] = (temperature, variance)
+        variance_points = [
+            *variance_points,
+            *[
+                (0.0, filling, variance)
+                for filling, (temperature, variance) in sorted(
+                    lowest_by_filling.items()
+                )
+                if temperature > 0.0
+            ],
+        ]
+
+    coordinates = np.asarray(
+        [(1.0 - filling, temperature) for temperature, filling, _ in variance_points]
+    )
+    variances = np.asarray([variance for _, _, variance in variance_points])
+    lower_limit = 0.5 * CONFIDENCE_THRESHOLD
+    cmap = plt.get_cmap("Greys")
+    truncated_greys = colors.LinearSegmentedColormap.from_list(
+        'trunc({n},{a:.2f},{b:.2f})'.format(n=cmap.name, a=0, b=0.5),
+        cmap(np.linspace(0, 0.5, 51)))
     
+    contour = ax.tricontourf(
+        coordinates[:, 0],
+        coordinates[:, 1],
+        variances,
+        levels=np.linspace(lower_limit, CONFIDENCE_THRESHOLD, 51),
+        norm=Normalize(vmin=lower_limit, vmax=CONFIDENCE_THRESHOLD),
+        cmap=truncated_greys,
+        extend="both",
+        zorder=0,
+    )
+    #colorbar = ax.figure.colorbar(
+    #    contour, ax=ax, ticks=[lower_limit, CONFIDENCE_THRESHOLD]
+    #)
+    #colorbar.set_label("Flow variance")
+
+if __name__ == '__main__':
+    points_by_size = _available_points()
+    if not points_by_size:
+        raise RuntimeError(
+            "No flow data found for the configured parameters and system sizes."
+        )
+    _report_missing_system_sizes(points_by_size)
+
+    points, variance_points = _phase_diagram_points(points_by_size)
+
     fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
+    _shade_confidence_regions(ax, variance_points, extend_to_zero=True)
     channel_handles = []
     base_colors = [to_rgba(col) for _, _, col in CHANNELS]
-    
-    for channel_index, (_, label, color) in enumerate(CHANNELS):
-        pie_max_radius = 0.005
-    
-        for temperature, filling, means, stds in points:
-            x_center = 1.0 - filling
-            y_center = temperature
-    
-            _draw_pie_with_boundary(ax,
-                                x_center, y_center,
-                                means, stds,
-                                base_colors,
-                                max_radius=pie_max_radius,
-                                boundary_width=0.6)
-        
-        channel_handles.append(
+
+    for temperature, filling, means, stds in points:
+            _draw_pie_with_boundary(
+                ax,
+                1.0 - filling,
+                temperature,
+                means,
+                stds,
+                base_colors,
+                max_radius=0.005,
+                boundary_width=0.6,
+            )
+
+    for _, label, color in CHANNELS:
+            channel_handles.append(
                 Line2D(
                     [0],
                     [0],
@@ -232,8 +333,7 @@ if __name__ == '__main__':
                     label=label,
                 )
             )
-    
-    
+
     ax.plot(1-METZNER_TC[1], METZNER_TC[2], color="k")
     ax.plot(1-METZNER_DWAVE[1], METZNER_DWAVE[2], color="k", linestyle=":")
     ax.set_xlabel(r"$\delta = 1 - n$")
