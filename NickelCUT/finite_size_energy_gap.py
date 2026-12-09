@@ -3,9 +3,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-L = 22
+L = 20
 T_PRIME = -0.3
-FERMI_LEVEL = -2.
+FERMI_LEVEL = 4 * T_PRIME
 ENERGY_TOLERANCE = 1e-12
 FINE_MESH_SIZE = 201
 

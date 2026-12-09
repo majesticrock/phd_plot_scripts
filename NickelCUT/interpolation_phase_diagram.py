@@ -3,8 +3,10 @@ import numpy as np
 import pandas as pd
 
 from accuracy_phase_diagram import (
+    SYSTEM_SIZES,
     _available_points,
     _phase_diagram_points,
+    _channel_values_and_variance_at_threshold,
     _shade_confidence_regions,
     METZNER_DWAVE,
     METZNER_TC,
@@ -37,6 +39,59 @@ def interpolate_zero(row1, row2, channel_idx):
     sigma_y0 = abs(y2 - y1) * sigma_t
 
     return y0, sigma_y0
+
+
+def largest_size_crossings(points_by_size):
+    available_sizes = {
+        size
+        for available_sizes in points_by_size.values()
+        for size in SYSTEM_SIZES
+        if size in available_sizes
+    }
+    if not available_sizes:
+        return None, None, None
+
+    largest_size = max(available_sizes)
+    points_by_filling = {}
+
+    for (temperature, filling), available_sizes in sorted(points_by_size.items()):
+        if largest_size not in available_sizes:
+            continue
+
+        values, _ = _channel_values_and_variance_at_threshold(
+            largest_size, temperature, filling
+        )
+        points_by_filling.setdefault(filling, []).append((temperature, values))
+
+    fillings = sorted(points_by_filling)
+    crossings = np.full((3, len(fillings)), np.nan, dtype=float)
+
+    for filling_index, filling in enumerate(fillings):
+        temperature_points = sorted(
+            points_by_filling[filling],
+            key=lambda point: point[0],
+            reverse=True,
+        )
+        for (temperature1, values1), (temperature2, values2) in zip(
+            temperature_points,
+            temperature_points[1:],
+        ):
+            for channel_index in range(3):
+                if not np.isnan(crossings[channel_index, filling_index]):
+                    continue
+
+                value1 = values1[channel_index]
+                value2 = values2[channel_index]
+                if value1 * value2 > 0 or value1 == value2:
+                    continue
+
+                fraction = -value1 / (value2 - value1)
+                crossings[channel_index, filling_index] = (
+                    temperature1 + fraction * (temperature2 - temperature1)
+                )
+
+    crossings = _none_to_zero(crossings)
+    return largest_size, np.asarray(fillings), crossings
 
 
 points_by_size = _available_points()
@@ -99,7 +154,6 @@ fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
 _shade_confidence_regions(ax, variance_points, True)
 channel_labels = ["SC", "Charge", "Spin"]
 marker = ["s", "o", "D"]
-ls = ["-", "--", "-."]
 color = ["tab:red", "tab:blue","tab:green"]
 for c in [1, 0, 2]:
     ax.errorbar(1 - unique_fillings, 
@@ -107,14 +161,29 @@ for c in [1, 0, 2]:
                 transistion_std[c], 
                 label=channel_labels[c], 
                 marker=marker[c],
-                ls=ls[c],
                 color=color[c],
                 capsize=8,
-                capthick=3)
+                capthick=3,
+                markersize=6,)
+
+largest_size, largest_fillings, largest_transitions = largest_size_crossings(
+    points_by_size
+)
+if largest_size is not None:
+    for c in [1, 0, 2]:
+        ax.plot(
+            1 - largest_fillings,
+            largest_transitions[c],
+            label=f"{channel_labels[c]}, L={largest_size}",
+            marker="",
+            linestyle="--",
+            color=color[c],
+            linewidth=1.8,
+        )
 
 
-ax.plot(1-METZNER_TC[1], METZNER_TC[2], color="k", label="Metzner", zorder=0)
-ax.plot(1-METZNER_DWAVE[1], METZNER_DWAVE[2], color="k", linestyle=":", label="Metzner-SC", zorder=0)
+#ax.plot(1-METZNER_TC[1], METZNER_TC[2], color="k", label="Metzner", zorder=0)
+#ax.plot(1-METZNER_DWAVE[1], METZNER_DWAVE[2], color="k", linestyle=":", label="Metzner-SC", zorder=0)
 ax.set_xlabel(r"$\delta = 1 - n$")
 ax.set_ylabel(r"$T / t$")
 ax.set_ylim(0, None)
