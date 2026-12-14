@@ -1,9 +1,9 @@
 FLOW_PARAMETERS = {
-    "L": 20,
-    "T": 0.18,
+    "L": 18,
+    "T": 0.02,
     "U_0": 3.,
-    "tprime": -0.2,
-    "filling": 0.95,
+    "tprime": -0.1,
+    "filling": 0.75,
     "subdir" : ".",
 }
 

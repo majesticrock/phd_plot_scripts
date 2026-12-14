@@ -96,7 +96,7 @@ def _draw_pie_with_boundary(ax,
                 )
                 ax.add_patch(std_shading)
 
-def _available_points():
+def _available_points(vary_tprime=False):
     loader = DataLoader()
     points_by_size = {}
 
@@ -128,45 +128,59 @@ def _available_points():
                         rel_tol=1e-12,
                         abs_tol=1e-12,
                     )
-                    for key in ("U_0", "tprime")
+                    for key in (
+                        ("U_0", "filling")
+                        if vary_tprime
+                        else ("U_0", "tprime")
+                    )
                 )
                 temperature = float(components["T"])
                 filling = float(components["filling"])
+                tprime = float(components["tprime"])
             except (KeyError, ValueError):
                 continue
 
             if matches_fixed_parameters:
-                points_by_size.setdefault((temperature, filling), set()).add(
-                    system_size
-                )
+                second_coordinate = tprime if vary_tprime else filling
+                points_by_size.setdefault(
+                    (temperature, second_coordinate), set()
+                ).add(system_size)
 
     return points_by_size
 
-def _report_missing_system_sizes(points_by_size):
+def _report_missing_system_sizes(points_by_size, vary_tprime=False):
     found_missing_sizes = False
 
-    for (temperature, filling), available_sizes in sorted(points_by_size.items()):
+    for (temperature, second_coordinate), available_sizes in sorted(
+        points_by_size.items()
+    ):
         missing_sizes = [
             size for size in SYSTEM_SIZES if size not in available_sizes
         ]
         if missing_sizes:
             found_missing_sizes = True
             sizes = ", ".join(f"L={size}" for size in missing_sizes)
+            parameter = "tprime" if vary_tprime else "filling"
             print(
                 f"Warning: Missing system sizes at T={temperature:g}, "
-                f"filling={filling:g}: {sizes}."
+                f"{parameter}={second_coordinate:g}: {sizes}."
             )
 
     if not found_missing_sizes:
         print("Everything exists: all configured system sizes are present.")
 
-def _channel_values_and_variance_at_threshold(system_size, temperature, filling):
+def _channel_values_and_variance_at_threshold(
+    system_size, temperature, filling, tprime=None
+):
     parameters = {
         **FLOW_PARAMETERS,
         "L": system_size,
         "T": temperature,
         "filling": filling,
     }
+    if tprime is not None:
+        parameters["tprime"] = tprime
+
     data = load_flow_file(**parameters, resume_num="", force_json=False, dense=False, print_which=False)
     point_count = int(data["number_of_data_points"])
     l_times = np.asarray(data["l_times"][:point_count], dtype=float)
@@ -178,7 +192,7 @@ def _channel_values_and_variance_at_threshold(system_size, temperature, filling)
 
     energy_gap = energy_gap_for_parameters(
         system_size,
-        FLOW_PARAMETERS["tprime"],
+        parameters["tprime"],
         data["E_F"],
     )
     if not np.isfinite(energy_gap) or energy_gap <= 0.0:
@@ -205,11 +219,15 @@ def _channel_values_and_variance_at_threshold(system_size, temperature, filling)
         )
     return values, variance
 
-def _phase_diagram_points(points_by_size):
+def _phase_diagram_points(points_by_size, vary_tprime=False):
     points = []
     variance_points = []
 
-    for (temperature, filling), available_sizes in sorted(points_by_size.items()):
+    for (temperature, second_coordinate), available_sizes in sorted(
+        points_by_size.items()
+    ):
+        filling = FLOW_PARAMETERS["filling"] if vary_tprime else second_coordinate
+        tprime = second_coordinate if vary_tprime else None
         available_system_sizes = [
             size for size in SYSTEM_SIZES if size in available_sizes
         ]
@@ -221,7 +239,7 @@ def _phase_diagram_points(points_by_size):
         variance_of_largest_system = None
         for system_size in available_system_sizes:
             values, variance = _channel_values_and_variance_at_threshold(
-                system_size, temperature, filling
+                system_size, temperature, filling, tprime=tprime
             )
             values_by_size.append(values)
             if system_size == largest_system_size:
@@ -229,7 +247,9 @@ def _phase_diagram_points(points_by_size):
 
         if variance_of_largest_system is None:
             raise RuntimeError("The largest available system size was not processed.")
-        variance_points.append((temperature, filling, variance_of_largest_system))
+        variance_points.append(
+            (temperature, second_coordinate, variance_of_largest_system)
+        )
         #if variance_of_largest_system > CONFIDENCE_THRESHOLD:
         #    continue
 
@@ -241,9 +261,10 @@ def _phase_diagram_points(points_by_size):
             stds = np.full(len(CHANNELS), np.nan)
             print(
                 f"Only one system size has data at T={temperature:g}, "
-                f"filling={filling:g}; showing full-opacity markers."
+                f"{'tprime' if vary_tprime else 'filling'}="
+                f"{second_coordinate:g}; showing full-opacity markers."
             )
-        points.append((temperature, filling, means, stds))
+        points.append((temperature, second_coordinate, means, stds))
 
     return points, variance_points
 
@@ -294,6 +315,53 @@ def _shade_confidence_regions(ax, variance_points, extend_to_zero=False):
     #    contour, ax=ax, ticks=[lower_limit, CONFIDENCE_THRESHOLD]
     #)
     #colorbar.set_label("Flow variance")
+
+
+def shade_tprime_confidence_regions(ax, variance_points, extend_to_zero=False):
+    if not variance_points:
+        return
+
+    if extend_to_zero:
+        lowest_by_tprime = {}
+        for temperature, tprime, variance in variance_points:
+            if (
+                tprime not in lowest_by_tprime
+                or temperature < lowest_by_tprime[tprime][0]
+            ):
+                lowest_by_tprime[tprime] = (temperature, variance)
+        variance_points = [
+            *variance_points,
+            *[
+                (0.0, tprime, variance)
+                for tprime, (temperature, variance) in sorted(
+                    lowest_by_tprime.items()
+                )
+                if temperature > 0.0
+            ],
+        ]
+
+    coordinates = np.asarray(
+        [(tprime, temperature) for temperature, tprime, _ in variance_points]
+    )
+    variances = np.asarray([variance for _, _, variance in variance_points])
+    lower_limit = 0.5 * CONFIDENCE_THRESHOLD
+    cmap = plt.get_cmap("Greys")
+    truncated_greys = colors.LinearSegmentedColormap.from_list(
+        f"trunc({cmap.name},0,0.5)",
+        cmap(np.linspace(0, 0.5, 51)),
+    )
+
+    ax.tricontourf(
+        coordinates[:, 0],
+        coordinates[:, 1],
+        variances,
+        levels=np.linspace(lower_limit, CONFIDENCE_THRESHOLD, 51),
+        norm=Normalize(vmin=lower_limit, vmax=CONFIDENCE_THRESHOLD),
+        cmap=truncated_greys,
+        extend="both",
+        zorder=0,
+    )
+
 
 if __name__ == '__main__':
     points_by_size = _available_points()
