@@ -20,7 +20,7 @@ im_show_kwargs = {
     "cmap" :          "seismic"
 }
 
-p = Momentum(L, L//2-3, L//2+4).pos
+p = Momentum(L, 0, L//2).pos
 
 # density_wave_differing | density_wave_same
 # single_particle_energy_differing | single_particle_energy_same
